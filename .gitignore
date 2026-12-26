@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Node / Vite
+node_modules/
+frontend/dist/
+dist/
+*.local
+
+# Env & Rahasia
+.env
+.env.*
+!.env.example
+
+# File sementara & sisa pengujian
+jobs/
+uploads/
+outputs/
+*.log
+
+# Bobot model besar (hapus baris *.onnx jika ingin tetap menyimpan YuNet di repo)
+backend/models/insightface/
+backend/models/*.pt
+backend/models/*.onnx
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
