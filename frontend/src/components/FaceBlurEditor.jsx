@@ -72,7 +72,8 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
   }, []);
 
   useEffect(() => {
-    setImageLoaded(false);
+    const imgEl = imgRef.current;
+    setImageLoaded(Boolean(isImage && imgEl && imgEl.complete && imgEl.naturalWidth > 0));
     setVideoReady(false);
     setTracks(analysis.tracks || []);
     setRemovedTrackIds(new Set());
@@ -85,7 +86,7 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
     setResultFilename(null);
     setResultUrl(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mediaSrc]);
+  }, [mediaSrc, isImage]);
 
   const canvasDims = useMemo(() => {
     const scale = Math.min(1, 960 / Math.max(safeWidth, safeHeight));
@@ -211,7 +212,7 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
     if (!canvas) return;
     const source = isImage ? imgRef.current : videoRef.current;
     if (!source) return;
-    if (isImage && !imageLoaded) return;
+    if (isImage && (!source.complete || source.naturalWidth === 0)) return;
     if (!isImage && (!videoReady || source.readyState < 2)) return;
 
     const selected = activeBoxes.filter((box) => selectedBlurIds.has(box.id));
