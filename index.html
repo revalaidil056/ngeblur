@@ -3,15 +3,112 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- SEO Utama -->
+    <title>ngeblur — Blur Foto &amp; Face Blur Otomatis | Sensor Wajah</title>
     <meta
       name="description"
-      content="ngeblur: sensor wajah otomatis di foto dan video. Pilih wajah yang disensor, lalu ekspor."
+      content="Alat blur foto dan sensor wajah otomatis untuk foto serta video. Deteksi multi-wajah cepat, atur gaya sensor, lalu unduh gambar atau video MP4."
     />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://ngeblur.revalaidilhidayah.my.id/" />
+    <link rel="alternate" hreflang="id" href="https://ngeblur.revalaidilhidayah.my.id/" />
+    <link rel="alternate" hreflang="x-default" href="https://ngeblur.revalaidilhidayah.my.id/" />
     <meta name="theme-color" content="#ECEEF1" />
+
+    <!-- Favicon (SVG + PNG agar ikon tampil konsisten di hasil Google) -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>ngeblur - Sensor Wajah Foto &amp; Video</title>
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- Open Graph (WhatsApp, Telegram, Facebook, LinkedIn) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:site_name" content="ngeblur" />
+    <meta property="og:url" content="https://ngeblur.revalaidilhidayah.my.id/" />
+    <meta property="og:title" content="ngeblur — Blur Foto &amp; Face Blur Otomatis" />
+    <meta
+      property="og:description"
+      content="Sensor wajah otomatis di foto dan video dengan deteksi multi-wajah cepat serta ekspor MP4 atau gambar."
+    />
+    <meta property="og:image" content="https://ngeblur.revalaidilhidayah.my.id/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Tampilan editor blur foto dan sensor wajah ngeblur" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ngeblur — Blur Foto &amp; Face Blur Otomatis" />
+    <meta
+      name="twitter:description"
+      content="Alat face blur dan sensor wajah otomatis untuk foto maupun video dengan hasil siap unduh."
+    />
+    <meta name="twitter:image" content="https://ngeblur.revalaidilhidayah.my.id/og-image.png" />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "ngeblur",
+            "alternateName": ["Blur Foto Otomatis", "Face Blur", "Sensor Wajah"],
+            "url": "https://ngeblur.revalaidilhidayah.my.id/",
+            "image": "https://ngeblur.revalaidilhidayah.my.id/og-image.png",
+            "inLanguage": "id",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "Any",
+            "description": "Alat web blur foto dan sensor wajah otomatis untuk foto serta video dengan deteksi multi-wajah dan ekspor MP4 atau gambar.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "IDR"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Bagaimana cara blur wajah di foto secara otomatis?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Klik Pilih foto atau video, seret file ke layar, atau tempel gambar dengan Ctrl+V. Sistem mendeteksi wajah secara otomatis agar kamu dapat memilih area yang disensor, mengatur gaya blur, lalu menyimpan hasilnya."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Apakah ngeblur bisa dipakai untuk sensor wajah di video?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Bisa. Masukkan video berformat MP4, MOV, WebM, atau MKV (maksimal 200 MB dan durasi hingga 10 menit). Posisi sensor dijembatani antar-frame agar tetap stabil saat subjek bergerak, lalu hasilnya dapat diekspor ke MP4 atau WebM."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Bagaimana jika terdapat banyak wajah atau objek lain yang perlu ditutupi?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Aktifkan Mode teliti (tile 2×2) untuk membantu memindai wajah kecil di kerumunan padat. Kamu juga dapat menambahkan area sensor manual di atas kanvas untuk objek lain, pantulan kaca, atau sudut yang terlewat."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Format foto dan gaya sensor apa saja yang tersedia?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Untuk foto, tersedia dukungan JPG, PNG, WebP, dan BMP hingga 20 MB dengan keluaran PNG atau format asli. Tersedia tiga gaya sensor: Gaussian (blur lembut), Mozaik (pixelate proporsional), dan Hitam (blok penutup tegas)."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
-  <body class="bg-[#ECEEF1] text-[#14161A]">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

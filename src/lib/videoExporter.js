@@ -245,7 +245,7 @@ async function exportWebmFallback(
     throw new Error("MediaRecorder tidak tersedia.");
   }
   const src = analysis.media_url || analysis.video_url;
-  if (!src) throw new Error("Sumber video lokal tidak ditemukan.");
+  if (!src) throw new Error("Sumber video tidak ditemukan.");
 
   const video = createVideoElement(src);
   let audioCtx = null;

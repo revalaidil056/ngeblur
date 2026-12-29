@@ -17,10 +17,11 @@ const STYLE_OPTIONS = [
 
 const STYLE_COPY = {
   gaussian:
-    "Tepi memudar lembut mengikuti oval wajah, bukan potongan kotak kaku. Pas saat hasil akhir ingin tetap terasa natural.",
+    "Efek blur wajah dengan tepi memudar lembut mengikuti oval wajah, bukan potongan kotak kaku. Pas saat hasil akhir ingin tetap terasa natural.",
   pixelate:
-    "Ukuran blok mengikuti lebar wajah secara proporsional agar tidak meluber ketika subjek mendekat ke kamera.",
-  blackbox: "Menutup area secara tegas tanpa sisa bentuk, tekstur, maupun bayangan wajah.",
+    "Efek pixelate atau mozaik dengan ukuran blok mengikuti lebar wajah secara proporsional agar tidak meluber ketika subjek mendekat ke kamera.",
+  blackbox:
+    "Blok hitam tegas yang menutup area wajah tanpa sisa bentuk, tekstur, maupun bayangan.",
 };
 
 const LEDGER_ROWS = [
@@ -62,6 +63,25 @@ const FORMAT_SPECS = [
     label: "KELUARAN",
     value: "PNG / asli · MP4",
     detail: "Cadangan WebM",
+  },
+];
+
+const FAQ_ITEMS = [
+  {
+    q: "Bagaimana cara blur wajah di foto secara otomatis?",
+    a: "Klik Pilih foto atau video, seret file ke layar, atau tempel gambar dengan Ctrl+V. Sistem mendeteksi wajah secara otomatis agar kamu dapat memilih area yang disensor, mengatur gaya blur, lalu menyimpan hasilnya.",
+  },
+  {
+    q: "Apakah ngeblur bisa dipakai untuk sensor wajah di video?",
+    a: "Bisa. Masukkan video berformat MP4, MOV, WebM, atau MKV (maksimal 200 MB dan durasi hingga 10 menit). Posisi sensor dijembatani antar-frame agar tetap stabil saat subjek bergerak, lalu hasilnya dapat diekspor ke MP4 atau WebM.",
+  },
+  {
+    q: "Bagaimana jika terdapat banyak wajah atau objek lain yang perlu ditutupi?",
+    a: "Aktifkan Mode teliti (tile 2×2) untuk membantu memindai wajah kecil di kerumunan padat. Kamu juga dapat menambahkan area sensor manual di atas kanvas untuk objek lain, pantulan kaca, atau sudut yang terlewat.",
+  },
+  {
+    q: "Format foto dan gaya sensor apa saja yang tersedia?",
+    a: "Untuk foto, tersedia dukungan JPG, PNG, WebP, dan BMP hingga 20 MB dengan keluaran PNG atau format asli. Tersedia tiga gaya sensor: Gaussian (blur lembut), Mozaik (pixelate proporsional), dan Hitam (blok penutup tegas).",
   },
 ];
 
@@ -364,6 +384,7 @@ export default function HomeView({ onAnalyzed }) {
   const [styleRef, styleRevealed] = useScrollReveal();
   const [ledgerRef, ledgerRevealed] = useScrollReveal();
   const [formatRef, formatRevealed] = useScrollReveal();
+  const [faqRef, faqRevealed] = useScrollReveal();
   const [closingRef, closingRevealed] = useScrollReveal();
   const [footerRef, footerRevealed] = useScrollReveal();
 
@@ -623,7 +644,6 @@ export default function HomeView({ onAnalyzed }) {
     window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
   };
 
-
   return (
     <main className="relative bg-[#ECEEF1] text-[#14161A]">
       {isDragging && (
@@ -646,11 +666,11 @@ export default function HomeView({ onAnalyzed }) {
             </p>
 
             <h1 className="mt-4 font-display text-[34px] font-bold leading-[1.04] tracking-[-0.045em] text-[#14161A] sm:text-[44px] lg:text-[52px]">
-              Sensor wajah cepat dan rapi.
+              Blur foto dan sensor wajah otomatis.
             </h1>
 
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#4B525D] sm:text-[17px]">
-              Deteksi otomatis di foto maupun video. Pilih wajah yang disensor, lalu ekspor.
+              Face blur untuk foto maupun video. Deteksi otomatis, pilih wajah yang disensor, lalu ekspor.
             </p>
 
             <p
@@ -887,7 +907,41 @@ export default function HomeView({ onAnalyzed }) {
         </div>
       </section>
 
-      {/* 5. Closing Editorial CTA */}
+      {/* 5. FAQ (selaras dengan JSON-LD FAQPage di index.html) */}
+      <section
+        ref={faqRef}
+        aria-labelledby="judul-faq"
+        className={`reveal border-t border-[#CFD5DD] ${faqRevealed ? "is-revealed" : ""}`}
+      >
+        <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 lg:py-16">
+          <h2
+            id="judul-faq"
+            className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#4B525D]"
+          >
+            PERTANYAAN UMUM
+          </h2>
+          <div className="mt-6 divide-y divide-[#CFD5DD] border-y border-[#CFD5DD]">
+            {FAQ_ITEMS.map((item) => (
+              <details key={item.q} className="group">
+                <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-4 py-5 text-left font-display text-base font-semibold tracking-tight text-[#14161A] [&::-webkit-details-marker]:hidden">
+                  <span>{item.q}</span>
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 font-mono text-sm font-normal text-[#4B525D] transition-transform duration-150 group-open:rotate-45"
+                  >
+                    +
+                  </span>
+                </summary>
+                <p className="max-w-prose pb-5 pr-8 text-sm leading-relaxed text-[#4B525D]">
+                  {item.a}
+                </p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Closing Editorial CTA */}
       <section
         ref={closingRef}
         className={`reveal border-t border-[#CFD5DD] ${closingRevealed ? "is-revealed" : ""}`}
@@ -914,7 +968,6 @@ export default function HomeView({ onAnalyzed }) {
               </button>.
             </span>
           </h2>
-
         </div>
       </section>
 
@@ -931,7 +984,7 @@ export default function HomeView({ onAnalyzed }) {
                 ngeblur
               </p>
               <p className="text-sm leading-relaxed text-[#4B525D]">
-                Alat penyamaran wajah untuk foto dan video. Pilih bagian yang tetap
+                Alat blur dan sensor wajah untuk foto maupun video. Pilih bagian yang tetap
                 jelas, atur gaya sensor, lalu simpan hasilnya.
               </p>
             </div>

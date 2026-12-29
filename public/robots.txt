@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ngeblur.revalaidilhidayah.my.id/sitemap.xml

@@ -1,17 +1,15 @@
 # Ngeblur
 
-**Blur wajah foto & video 100% di browser — zero-backend, privacy-first.**
-
-Ngeblur adalah aplikasi web statis untuk mendeteksi dan memburamkan wajah di foto maupun video. **Tidak ada server pemrosesan**: model deteksi wajah (YuNet ONNX) berjalan di Web Worker memakai `onnxruntime-web`, efek blur dirender di Canvas, dan export video memakai WebCodecs (`mediabunny`) dengan fallback `MediaRecorder`. File asli tidak pernah diunggah ke mana pun.
+Ngeblur adalah aplikasi web statis untuk mendeteksi dan memburamkan wajah di foto maupun video. Model deteksi wajah (YuNet ONNX) berjalan di Web Worker memakai `onnxruntime-web`, efek blur dirender di Canvas, dan export video memakai WebCodecs (`mediabunny`) dengan fallback `MediaRecorder`.
 
 ---
 
-## Arsitektur Zero-Backend
+## Arsitektur
 
 ```text
-File pengguna (lokal)
+File pengguna
    │
-   ├─ Foto/Video → Canvas lokal → ImageBitmap
+   ├─ Foto/Video → Canvas → ImageBitmap
    │        │
    │        ▼
    │  Web Worker (src/workers/detectWorker.js)
@@ -26,7 +24,7 @@ File pengguna (lokal)
    │        ▼
    │  src/lib/blurEngine.js
    │    gaussian (elips feathered), pixelate, blackbox
-   │    crop thumbnail lokal (koordinat 0-1), export foto full-res (canvas.toBlob)
+   │    crop thumbnail (koordinat 0-1), export foto full-res (canvas.toBlob)
    │        │
    │        ▼
    │  src/lib/videoExporter.js
@@ -35,8 +33,8 @@ File pengguna (lokal)
 ```
 
 - **Isolasi origin (COOP/COEP):** `public/_headers` dan `vite.config.js` memasang `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy: require-corp` agar `SharedArrayBuffer` aktif. Dengan begitu WASM dapat multi-thread saat `crossOriginIsolated` bernilai true.
-- **Tanpa CDN / font eksternal:** semua aset (model, runtime ORT, encoder AAC) disajikan lokal agar tidak diblokir COEP.
-- **Runtime ORT lokal:** skrip `scripts/copy-ort.mjs` menyalin `.wasm`/`.mjs` dari `node_modules/onnxruntime-web/dist` ke `public/ort/` sebelum `dev`/`build`. Di worker, `ort.env.wasm.wasmPaths = "/ort/"`.
+- **Tanpa CDN / font eksternal:** semua aset (model, runtime ORT, encoder AAC) disajikan dari origin yang sama agar tidak diblokir COEP.
+- **Runtime ORT:** skrip `scripts/copy-ort.mjs` menyalin `.wasm`/`.mjs` dari `node_modules/onnxruntime-web/dist` ke `public/ort/` sebelum `dev`/`build`. Di worker, `ort.env.wasm.wasmPaths = "/ort/"`.
 - **Stub Re-ID (SFace):** re-identifikasi wajah lintas-frame untuk masa depan sengaja belum diunduh/dipakai (model ~37 MB). Saat ini tracking memakai IoU + centroid.
 
 ### Tensor I/O YuNet (`face_detection_yunet_2023mar.onnx`)
@@ -66,7 +64,7 @@ File pengguna (lokal)
   - **Tambah manual** untuk membuat kotak blur baru dengan klik atau drag (berlaku untuk semua frame di video).
   - **Blur semua**, **Reset**, dan thumbnail wajah 160×160 di panel kanan.
   - Untuk video: tombol **Play/Pause**, timeline, dan tautan lompat ke waktu kemunculan wajah (`Lihat di N.Ns`).
-- **Upload lokal saja:**
+- **Unggah file:**
   - Pilih file atau **drag & drop**.
   - **Tempel gambar dari clipboard** (`Ctrl + V`).
   - Tanpa tab/link URL dan tanpa panggilan jaringan ke server mana pun.
@@ -76,7 +74,7 @@ File pengguna (lokal)
 - **Export di browser:**
   - Foto: `canvas.toBlob` pada resolusi asli (JPEG/PNG/WebP mengikuti format sumber), nama file `<nama>_blurred.<ext>`.
   - Video: `mediabunny` + WebCodecs → **MP4 (H.264 + audio AAC)** dengan progress dan sisi maksimal 1920 px. Jika WebCodecs/encoder tidak tersedia, otomatis fallback ke `MediaRecorder` **WebM** (VP9/VP8 + Opus) dengan catatan di UI. Nama file `<nama>_blurred.mp4` atau `<nama>_blurred.webm`.
-- **Alur video:** frame disampel lokal sekitar **4 fps** (sisi maksimal 960 px), dideteksi di worker, lalu di-tracking dengan IoU + centroid, interpolasi linear, EMA smoothing, dan `drop_pendek` (track singkat dibuang). Preview dan export menginterpolasi kotak antar-sampel agar gerakan halus.
+- **Alur video:** frame disampel sekitar **4 fps** (sisi maksimal 960 px), dideteksi di worker, lalu di-tracking dengan IoU + centroid, interpolasi linear, EMA smoothing, dan `drop_pendek` (track singkat dibuang). Preview dan export menginterpolasi kotak antar-sampel agar gerakan halus.
 - **Badge `WebGPU` / `WASM`** menunjukkan mesin deteksi yang sedang dipakai.
 
 ---
@@ -110,7 +108,7 @@ ngeblur/
     │   ├── UploadDropzone.jsx
     │   └── FaceBlurEditor.jsx
     ├── lib/
-    │   ├── blurEngine.js       # Analisis lokal, worker client, render Canvas, export foto
+    │   ├── blurEngine.js       # Analisis, worker client, render Canvas, export foto
     │   ├── tracker.js          # Tracking IoU+centroid, filter, interpolasi, EMA, smart thumb
     │   └── videoExporter.js    # Export MP4 (mediabunny/WebCodecs) + fallback WebM
     └── workers/
@@ -121,7 +119,7 @@ ngeblur/
 
 ---
 
-## Prasyarat & Menjalankan Secara Lokal
+## Prasyarat & Menjalankan
 
 **Prasyarat:** Node.js 18+ dan npm.
 
@@ -139,7 +137,7 @@ npm run build     # prebuild salin ORT → build produksi ke dist/
 npm run preview   # pratinjau dist/ di http://localhost:4173 (dengan header COOP/COEP)
 ```
 
-> Proses pertama memuat model YuNet (~230 KB) dan runtime ORT dari `/ort/` secara lokal. Jika browser mendukung WebGPU, badge menampilkan `WebGPU`; jika tidak, otomatis memakai `WASM`. Proses multi-thread hanya aktif bila halaman berjalan dalam kondisi `crossOriginIsolated` (COOP/COEP terpasang).
+> Proses pertama memuat model YuNet (~230 KB) dan runtime ORT dari `/ort/`. Jika browser mendukung WebGPU, badge menampilkan `WebGPU`; jika tidak, otomatis memakai `WASM`. Proses multi-thread hanya aktif bila halaman berjalan dalam kondisi `crossOriginIsolated` (COOP/COEP terpasang).
 
 ---
 
@@ -159,10 +157,10 @@ Catatan ukuran: `onnxruntime-web` dipatok ke versi `1.22.0` agar file WASM terbe
 
 ---
 
-## Keamanan & Privasi
+## Keamanan
 
 1. **Tidak ada upload.** Foto/video dibaca lewat `URL.createObjectURL` dan diproses di memori browser.
-2. **Deteksi lokal.** Inferensi YuNet berjalan di Web Worker perangkat pengguna; tidak ada permintaan ke API eksternal.
+2. **Inferensi YuNet berjalan di Web Worker perangkat pengguna;** tidak ada permintaan ke API eksternal.
 3. **Tanpa akun, database, analytics, atau CDN pihak ketiga.** Font memakai font sistem.
-4. **Export lokal.** Foto dan video hasil dibuat sebagai Blob di browser lalu diunduh langsung.
+4. **Export.** Foto dan video hasil dibuat sebagai Blob di browser lalu diunduh langsung.
 5. **Object URL dibersihkan** (`URL.revokeObjectURL`) saat media/hasil diganti agar memori tidak bocor.

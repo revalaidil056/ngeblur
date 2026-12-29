@@ -29,3 +29,8 @@ Thumbs.db
 
 # Runtime ORT hasil salin otomatis (scripts/copy-ort.mjs)
 public/ort/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example

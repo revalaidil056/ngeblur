@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+import { cloudflare } from "@cloudflare/vite-plugin";
+
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const ortDir = path.resolve(rootDir, "public/ort");
 
@@ -93,7 +95,7 @@ function serveOrtRuntime() {
 }
 
 export default defineConfig({
-  plugins: [react(), serveOrtRuntime()],
+  plugins: [react(), serveOrtRuntime(), cloudflare()],
   build: {
     sourcemap: false,
   },

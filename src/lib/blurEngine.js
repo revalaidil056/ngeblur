@@ -1030,7 +1030,7 @@ export async function renderImageToBlob(
   { boxes = [], style = "gaussian", strength = 38 } = {}
 ) {
   const src = analysis.media_url || analysis.video_url;
-  if (!src) throw new Error("Sumber foto lokal tidak ditemukan.");
+  if (!src) throw new Error("Sumber foto tidak ditemukan.");
   const img = await loadImageElement(src);
   const width = analysis.width || img.naturalWidth || img.width;
   const height = analysis.height || img.naturalHeight || img.height;
