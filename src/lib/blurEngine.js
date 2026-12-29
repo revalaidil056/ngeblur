@@ -806,16 +806,39 @@ function renderGaussianAll(ctx, source, outW, outH, boxes, strength, mediaW, med
   srcCtx.imageSmoothingEnabled = true;
   srcCtx.drawImage(source, 0, 0, bw, bh);
 
-  // 2) Blur buffer kecil SEKALI (bukan per wajah) + isi tepi agar tidak transparan.
+  // 2) Blur buffer kecil SEKALI (bukan per wajah). Tidak pakai ctx.filter karena
+  //    Safari iOS / WebKit sering mengabaikannya. Pakai multi-pass downscale /
+  //    upscale dengan imageSmoothingEnabled=true agar konsisten di semua browser.
   const dstC = getScratch("blurDst", bw, bh);
   const dstCtx = getCtx(dstC);
   if (!dstCtx) return;
   dstCtx.clearRect(0, 0, bw, bh);
+  dstCtx.imageSmoothingEnabled = true;
   dstCtx.drawImage(srcC, 0, 0);
   const radius = clamp(1 + strength * 0.13, 2, 20);
-  dstCtx.filter = `blur(${radius}px)`;
-  dstCtx.drawImage(srcC, 0, 0);
-  dstCtx.filter = "none";
+  // Multi-pass blur: perkecil lalu perbesar kembali dengan smoothing, berulang.
+  // Jumlah pass mengikuti intensitas (radius) agar slider tetap berpengaruh.
+  const passes = clamp(Math.round(radius / 2.5), 1, 6);
+  const smallC = getScratch("blurSmall", Math.max(4, Math.round(bw * 0.6)), Math.max(4, Math.round(bh * 0.6)));
+  for (let p = 0; p < passes; p++) {
+    const factor = 0.6;
+    const sw = Math.max(4, Math.round(dstC.width * factor));
+    const sh = Math.max(4, Math.round(dstC.height * factor));
+    if (smallC.width !== sw || smallC.height !== sh) {
+      smallC.width = sw;
+      smallC.height = sh;
+    }
+    const sCtx = smallC.getContext("2d");
+    if (!sCtx) return;
+    sCtx.imageSmoothingEnabled = true;
+    sCtx.imageSmoothingQuality = "high";
+    sCtx.clearRect(0, 0, sw, sh);
+    sCtx.drawImage(dstC, 0, 0, sw, sh);
+    dstCtx.imageSmoothingEnabled = true;
+    dstCtx.imageSmoothingQuality = "high";
+    dstCtx.clearRect(0, 0, dstC.width, dstC.height);
+    dstCtx.drawImage(smallC, 0, 0, dstC.width, dstC.height);
+  }
 
   // 3) Mask elips feathered (cache key dari posisi elips di buffer kecil).
   const sx = bw / mediaW;
