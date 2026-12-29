@@ -1,8 +1,0 @@
-fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
-opencv-python>=4.9.0
-numpy>=1.26.0
-# Opsional (dipasang manual bila ingin detektor lebih kuat):
-# insightface>=0.7.3      -> backend scrfd (prioritas 1)
-# onnxruntime>=1.17.0     -> runtime CPU untuk insightface
-# ultralytics>=8.2.0      -> backend yolo (models/yolov8n-face.pt)

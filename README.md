@@ -1,52 +1,83 @@
 # Ngeblur
 
-**Blur wajah foto & video di browser — privacy-first, arsitektur hybrid.**
+**Blur wajah foto & video 100% di browser — zero-backend, privacy-first.**
 
-Ngeblur memakai arsitektur **hybrid**:
+Ngeblur adalah aplikasi web statis untuk mendeteksi dan memburamkan wajah di foto maupun video. **Tidak ada server pemrosesan**: model deteksi wajah (YuNet ONNX) berjalan di Web Worker memakai `onnxruntime-web`, efek blur dirender di Canvas, dan export video memakai WebCodecs (`mediabunny`) dengan fallback `MediaRecorder`. File asli tidak pernah diunggah ke mana pun.
 
-- **File asli tetap di browser.** Foto/video dibaca lokal lewat `URL.createObjectURL`, tidak pernah diunggah penuh ke server.
-- **Backend Python hanya untuk deteksi.** Hanya frame resolusi rendah (JPEG kecil) yang dikirim ke backend, lalu di-decode dan diproses langsung di **RAM** (`np.frombuffer` + `cv2.imdecode`). Tidak ada file media yang ditulis ke disk.
-- **Render & export di browser.** Pemetaan koordinat, thumbnail, tracking, interpolasi, efek blur (Gaussian, mozaik, blok hitam), dan export foto/video dirender 100% di **HTML5 Canvas** perangkat pengguna.
+---
+
+## Arsitektur Zero-Backend
+
+```text
+File pengguna (lokal)
+   │
+   ├─ Foto/Video → Canvas lokal → ImageBitmap
+   │        │
+   │        ▼
+   │  Web Worker (src/workers/detectWorker.js)
+   │    onnxruntime-web: WebGPU → fallback WASM
+   │    YuNet: frame penuh + 4 tile 2×2 tumpang tindih → NMS lintas-pass
+   │        │
+   │        ▼
+   │  src/lib/tracker.js (khusus video)
+   │    IoU + centroid, filter skor/aspek, buang track pendek,
+   │    interpolasi linear + EMA smoothing, smart thumb (skor × area)
+   │        │
+   │        ▼
+   │  src/lib/blurEngine.js
+   │    gaussian (elips feathered), pixelate, blackbox
+   │    crop thumbnail lokal (koordinat 0-1), export foto full-res (canvas.toBlob)
+   │        │
+   │        ▼
+   │  src/lib/videoExporter.js
+   │    mediabunny + WebCodecs → MP4 (H.264 + AAC) dengan progress
+   │    fallback MediaRecorder → WebM (VP9/VP8 + Opus)
+```
+
+- **Isolasi origin (COOP/COEP):** `public/_headers` dan `vite.config.js` memasang `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy: require-corp` agar `SharedArrayBuffer` aktif. Dengan begitu WASM dapat multi-thread saat `crossOriginIsolated` bernilai true.
+- **Tanpa CDN / font eksternal:** semua aset (model, runtime ORT, encoder AAC) disajikan lokal agar tidak diblokir COEP.
+- **Runtime ORT lokal:** skrip `scripts/copy-ort.mjs` menyalin `.wasm`/`.mjs` dari `node_modules/onnxruntime-web/dist` ke `public/ort/` sebelum `dev`/`build`. Di worker, `ort.env.wasm.wasmPaths = "/ort/"`.
+- **Stub Re-ID (SFace):** re-identifikasi wajah lintas-frame untuk masa depan sengaja belum diunduh/dipakai (model ~37 MB). Saat ini tracking memakai IoU + centroid.
+
+### Tensor I/O YuNet (`face_detection_yunet_2023mar.onnx`)
+
+- **Input:** `input`, `float32`, bentuk `[1, 3, 640, 640]` — gambar BGR 0–255, NCHW, di-letterbox ke 640×640.
+- **Output (12 tensor):**
+  - `cls_8`, `cls_16`, `cls_32`: `[1, N, 1]` (`N` = 6400, 1600, 400)
+  - `obj_8`, `obj_16`, `obj_32`: `[1, N, 1]`
+  - `bbox_8`, `bbox_16`, `bbox_32`: `[1, N, 4]`
+  - `kps_8`, `kps_16`, `kps_32`: `[1, N, 10]`
+- **Decode:** `score = sqrt(clamp(cls,0,1) * clamp(obj,0,1))`; `cx = (kolom + dx) * stride`, `cy = (baris + dy) * stride`; `w = exp(dw) * stride`, `h = exp(dh) * stride`; lalu NMS (IoU 0.3) dan NMS lintas-pass untuk menggabungkan hasil frame penuh + tile.
 
 ---
 
 ## Fitur Utama
 
-- **Deteksi wajah otomatis** dengan prioritas backend:
-  1. **SCRFD** (InsightFace, `buffalo_l`, `det_size=1280`, `det_thresh=0.45`)
-  2. **YOLOv8n-Face** (`backend/models/yolov8n-face.pt`, `imgsz=1280`, `conf=0.32`, `iou=0.45`)
-  3. **YuNet** (`backend/models/face_detection_yunet_2023mar.onnx`) — fallback terakhir, selalu tersedia dengan dependensi dasar.
-
-  Backend dicoba berurutan saat startup. Detektor pertama yang berhasil dimuat dipakai sampai server berhenti.
-
+- **Deteksi wajah otomatis di browser** dengan YuNet via WebGPU, fallback otomatis ke WASM.
+- **Mode teliti (tile 2×2):** frame penuh + 4 tile saling tumpang tindih untuk wajah kecil/berjauhan, lalu NMS lintas-tile. Bisa dimatikan lewat toggle. Untuk video, tile dijalankan tiap 2 frame sampel.
 - **Tiga gaya sensor:**
   - **Gaussian Blur** — blur elips dengan tepi lembut (*feathered*).
   - **Mozaik / Pixelate** — piksel besar.
   - **Blok Hitam** — area wajah ditutup hitam.
-
 - **Kontrol intensitas** lewat slider (15–75, default 38). Untuk gaya blok hitam, slider disembunyikan.
-
 - **Kontrol manual per wajah:**
   - Klik wajah di preview atau klik kartu `Wajah #N` untuk menyalakan/mematikan blur (`Blur` / `Jelas`).
   - Tombol **×** pada kartu untuk menghapus salah deteksi.
   - **Tambah manual** untuk membuat kotak blur baru dengan klik atau drag (berlaku untuk semua frame di video).
   - **Blur semua**, **Reset**, dan thumbnail wajah 160×160 di panel kanan.
-  - Untuk video: tombol **Play/Pause**, timeline, dan tautan lompat ke waktu kemunculan wajah (`Lihat di Ns`).
-
-- **Upload fleksibel:**
+  - Untuk video: tombol **Play/Pause**, timeline, dan tautan lompat ke waktu kemunculan wajah (`Lihat di N.Ns`).
+- **Upload lokal saja:**
   - Pilih file atau **drag & drop**.
-  - **Tempel dari clipboard** (`Ctrl + V`), gambar langsung diproses, link video mengisi kolom URL.
-  - **Dari Link**: browser mengambil langsung URL video publik (tanpa endpoint backend). Bisa gagal jika server sumber memblokir CORS.
-
+  - **Tempel gambar dari clipboard** (`Ctrl + V`).
+  - Tanpa tab/link URL dan tanpa panggilan jaringan ke server mana pun.
 - **Batasan file:**
   - Foto: JPG, PNG, WebP, BMP — maksimal **20 MB**.
-  - Video: MP4, MOV, WebM, MKV — maksimal **200 MB** dan **10 menit**.
-
+  - Video: MP4, MOV, WebM, MKV — maksimal **200 MB** dan **10 menit**. Video > 100 MB bisa lebih lambat diproses di browser.
 - **Export di browser:**
   - Foto: `canvas.toBlob` pada resolusi asli (JPEG/PNG/WebP mengikuti format sumber), nama file `<nama>_blurred.<ext>`.
-  - Video: `MediaRecorder` berformat **WebM** (VP9/VP8 + Opus) dengan audio lokal lewat WebAudio, sisi maksimal 1920 px, nama file `<nama>_blurred.webm`.
-
-- **Alur video:** frame disampel lokal sekitar **4 fps** (sisi maksimal 960 px), dikirim per batch ke `/detect-frames`, lalu di-tracking dengan IoU dan interpolasi linear di browser.
+  - Video: `mediabunny` + WebCodecs → **MP4 (H.264 + audio AAC)** dengan progress dan sisi maksimal 1920 px. Jika WebCodecs/encoder tidak tersedia, otomatis fallback ke `MediaRecorder` **WebM** (VP9/VP8 + Opus) dengan catatan di UI. Nama file `<nama>_blurred.mp4` atau `<nama>_blurred.webm`.
+- **Alur video:** frame disampel lokal sekitar **4 fps** (sisi maksimal 960 px), dideteksi di worker, lalu di-tracking dengan IoU + centroid, interpolasi linear, EMA smoothing, dan `drop_pendek` (track singkat dibuang). Preview dan export menginterpolasi kotak antar-sampel agar gerakan halus.
+- **Badge `WebGPU` / `WASM`** menunjukkan mesin deteksi yang sedang dipakai.
 
 ---
 
@@ -56,137 +87,82 @@ Ngeblur memakai arsitektur **hybrid**:
 ngeblur/
 ├── .gitignore
 ├── README.md
-├── backend/
-│   ├── main.py                # FastAPI: 3 endpoint + DetectorManager (SCRFD → YOLO → YuNet)
-│   ├── requirements.txt       # Dependensi inti + komentar dependensi opsional
-│   └── models/
-│       └── face_detection_yunet_2023mar.onnx   # (tidak ikut di-commit ke Git)
-└── frontend/
-    ├── index.html
-    ├── package.json
-    ├── package-lock.json
-    ├── vite.config.js         # Port dev 5173 (strictPort)
-    ├── tailwind.config.js
-    ├── postcss.config.js
-    └── src/
-        ├── main.jsx
-        ├── App.jsx            # State tampilan: home | upload | editor
-        ├── index.css          # Token desain + direktif Tailwind
-        ├── components/
-        │   ├── Navbar.jsx
-        │   ├── HomeView.jsx
-        │   ├── UploadDropzone.jsx
-        │   └── FaceBlurEditor.jsx
-        └── lib/
-            ├── faceApi.js     # Klien fetch ke backend
-            └── blurEngine.js  # Analisis, tracking, render Canvas, export
+├── index.html
+├── package.json
+├── package-lock.json
+├── vite.config.js              # COOP/COEP dev & preview, worker ES, exclude onnxruntime-web
+├── tailwind.config.js
+├── postcss.config.js
+├── scripts/
+│   └── copy-ort.mjs            # Salin runtime ORT (.wasm/.mjs) ke public/ort/
+├── public/
+│   ├── _headers                # COOP/COEP + Cache-Control immutable untuk /models/* dan /ort/*
+│   ├── models/
+│   │   └── face_detection_yunet_2023mar.onnx
+│   └── ort/                    # (dibuat otomatis oleh predev/prebuild, tidak di-commit)
+└── src/
+    ├── main.jsx
+    ├── App.jsx                 # State tampilan: home | upload | editor
+    ├── index.css               # Token desain + direktif Tailwind (font sistem)
+    ├── components/
+    │   ├── Navbar.jsx
+    │   ├── HomeView.jsx
+    │   ├── UploadDropzone.jsx
+    │   └── FaceBlurEditor.jsx
+    ├── lib/
+    │   ├── blurEngine.js       # Analisis lokal, worker client, render Canvas, export foto
+    │   ├── tracker.js          # Tracking IoU+centroid, filter, interpolasi, EMA, smart thumb
+    │   └── videoExporter.js    # Export MP4 (mediabunny/WebCodecs) + fallback WebM
+    └── workers/
+        └── detectWorker.js     # YuNet ONNX di worker (WebGPU → WASM), tile 2×2, NMS
 ```
 
-**Catatan `backend/models/`:** folder ini berisi bobot model detektor dan **tidak ikut di-commit ke Git** (`.gitignore` mengabaikan `backend/models/*.onnx`, `backend/models/*.pt`, dan `backend/models/insightface/`).
-
-- **YuNet** wajib ada di `backend/models/face_detection_yunet_2023mar.onnx` agar backend selalu punya fallback. Unduh manual dari sumber resmi OpenCV Zoo (atau salin dari mesin lokal).
-- **YOLOv8n-Face** opsional: taruh bobot di `backend/models/yolov8n-face.pt` lalu pasang `ultralytics`.
-- **SCRFD** opsional: tidak butuh file di `backend/models/` (InsightFace mengunduh/memuat model `buffalo_l` sendiri); pasang `insightface` + `onnxruntime`.
+**Catatan model:** `public/models/face_detection_yunet_2023mar.onnx` **di-commit** (dikecualikan dari `.gitignore`). Model bobot lain (`*.pt`, `*sface*.onnx`) dan folder `public/ort/` (hasil salin otomatis) diabaikan Git.
 
 ---
 
-## Prasyarat & Cara Menjalankan Secara Lokal
+## Prasyarat & Menjalankan Secara Lokal
 
-**Prasyarat:** Python 3.10+ dan Node.js 18+.
-
-### 1. Backend (FastAPI)
+**Prasyarat:** Node.js 18+ dan npm.
 
 ```bash
-cd backend
-
-# (Opsional) buat virtual environment
-python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-source .venv/bin/activate
-
-# Dependensi inti: fastapi, uvicorn[standard], opencv-python, numpy
-pip install -r requirements.txt
-```
-
-**Pilihan detektor** (pasang manual, backend otomatis memilih sesuai prioritas):
-
-| Prioritas | Detektor | Paket yang dipasang | File model yang dibutuhkan |
-|---|---|---|---|
-| 1 | SCRFD (InsightFace) | `pip install insightface onnxruntime` | Tidak ada (model `buffalo_l` diatur lewat `SCRFD_MODEL`) |
-| 2 | YOLOv8n-Face | `pip install ultralytics` | `backend/models/yolov8n-face.pt` |
-| 3 | YuNet (fallback) | Cukup `opencv-python` | `backend/models/face_detection_yunet_2023mar.onnx` |
-
-Jika tidak ada detektor yang berhasil dimuat, server berhenti dengan error `Tidak ada detektor wajah yang tersedia.`
-
-**Jalankan server** di port **8000**:
-
-```bash
-uvicorn main:app --host 127.0.0.1 --port 8000
-```
-
-Saat startup, log akan menampilkan detektor aktif, contoh:
-
-```text
-[startup] Detektor aktif: yunet (face_detection_yunet_2023mar.onnx)
-```
-
-Dokumentasi otomatis (`/docs`, `/redoc`, `/openapi.json`) sengaja dinonaktifkan.
-
-### 2. Frontend (React + Vite)
-
-```bash
-cd frontend
 npm install
 npm run dev
 ```
 
-Buka **http://localhost:5173**. Port dikunci ke 5173 (`strictPort: true`).
+Buka **http://localhost:5173**. Port dikunci ke 5173 (`strictPort: true`). Script `predev` otomatis menyalin runtime ORT ke `public/ort/`.
 
-Perintah lain: `npm run build` (build produksi ke `dist/`) dan `npm run preview`.
+Perintah lain:
 
-> Frontend memanggil `http://localhost:8000` secara langsung (lihat `API_BASE` di `frontend/src/lib/faceApi.js`). Pastikan backend sudah berjalan sebelum memproses foto/video.
+```bash
+npm run build     # prebuild salin ORT → build produksi ke dist/
+npm run preview   # pratinjau dist/ di http://localhost:4173 (dengan header COOP/COEP)
+```
 
----
-
-## Daftar Endpoint Backend
-
-| Method | Path | Fungsi singkat |
-|---|---|---|
-| `GET` | `/health` | Mengembalikan status server dan nama detektor aktif: `{"status":"ok","backend":"yunet"}`. |
-| `POST` | `/detect-frame` | Menerima **raw body** 1 gambar (`Content-Type`: `image/jpeg`, `image/png`, atau `image/webp`, maks. 15 MB). Mengembalikan `backend`, `width`, `height`, dan daftar `faces` dengan koordinat ternormalisasi `{x, y, w, h, score}` (0–1). |
-| `POST` | `/detect-frames` | Menerima JSON `{"frames": ["<base64>", ...]}` (maks. **120 frame** per batch; prefix data URL boleh disertakan). Mengembalikan `backend` dan `frames: [{index, width, height, faces}]`. Frame yang gagal di-decode dikembalikan dengan `faces: []`. |
-
-Semua respons memakai header `Cache-Control: no-store`.
-
-**Kode error:** `415` (Content-Type tidak didukung), `413` (frame terlalu besar / batch lebih dari 120 frame), `400` (frame tidak bisa di-decode / body bukan JSON), `422` (field `frames` kosong atau bukan list).
+> Proses pertama memuat model YuNet (~230 KB) dan runtime ORT dari `/ort/` secara lokal. Jika browser mendukung WebGPU, badge menampilkan `WebGPU`; jika tidak, otomatis memakai `WASM`. Proses multi-thread hanya aktif bila halaman berjalan dalam kondisi `crossOriginIsolated` (COOP/COEP terpasang).
 
 ---
 
-## Variabel Environment
+## Deploy ke Cloudflare Pages
 
-Semua pengaturan lain ditulis langsung di kode. Yang benar-benar dibaca dari environment hanya:
+Aplikasi ini murni statis — tidak butuh server, fungsi, atau variabel environment.
 
-| Nama | Lokasi | Default | Fungsi |
-|---|---|---|---|
-| `SCRFD_MODEL` | `backend/main.py` (`ScrfdDetector`) | `buffalo_l` | Nama model InsightFace yang dipakai jika detektor SCRFD aktif. |
+1. Hubungkan repo ke Cloudflare Pages.
+2. Build command: `npm run build`
+3. Build output directory: `dist`
+4. Deploy. File `dist/_headers` otomatis memasang:
+   - `Cross-Origin-Opener-Policy: same-origin` dan `Cross-Origin-Embedder-Policy: require-corp` untuk semua path (`/*`).
+   - `Cache-Control: public, max-age=31536000, immutable` untuk `/models/*` dan `/ort/*`.
+5. Pastikan hasil build (`dist/`) berisi `_headers`, `models/face_detection_yunet_2023mar.onnx`, dan `ort/`.
 
-Catatan keakuratan kode saat ini:
-
-- **Tidak ada** `DETECTOR_BACKEND`; urutan detektor selalu `scrfd` → `yolo` → `yunet` dan ditentukan oleh paket/model yang tersedia.
-- **Tidak ada** `CORS_ORIGINS`; origin yang diizinkan di-hardcode di `backend/main.py`: `http://localhost:5173` dan `http://127.0.0.1:5173`.
-- **Tidak ada** `VITE_API_BASE`; alamat backend di-hardcode sebagai `API_BASE = "http://localhost:8000"` di `frontend/src/lib/faceApi.js`. Jika backend dipindah port/host, ubah konstanta tersebut.
+Catatan ukuran: `onnxruntime-web` dipatok ke versi `1.22.0` agar file WASM terbesar (JSEP ±21,9 MB) tetap di bawah batas 25 MiB per file Cloudflare Pages.
 
 ---
 
-## Ringkasan Privasi
+## Keamanan & Privasi
 
-1. **File asli tidak pernah diunggah penuh.** Browser membuat Object URL lokal untuk foto/video dan memakainya untuk `drawImage` ke Canvas.
-2. **Foto:** browser menggambar foto ke canvas sementara berukuran maksimal 1280 px pada sisi terpanjang, lalu mengirim 1 JPEG (kualitas 0.85) ke `/detect-frame`.
-3. **Video:** browser mengambil sampel frame lokal ~4 fps (sisi maksimal 960 px, JPEG kualitas 0.8) dan mengirimnya per batch ke `/detect-frames`.
-4. **Di server:** frame di-decode di RAM dengan `np.frombuffer` + `cv2.imdecode`, dideteksi wajahnya, lalu dibuang. Tidak ada file media yang ditulis ke disk.
-5. **Header `Cache-Control: no-store`** dipasang pada semua respons backend agar frame/respons tidak disimpan cache.
-6. **Render blur dan export** terjadi di Canvas browser. Tidak ada panggilan ke backend saat mengganti gaya, menggeser slider, menghapus/menambah kotak, atau mengekspor hasil.
-
-Tidak ada akun, database, atau penyimpanan hasil di server.
+1. **Tidak ada upload.** Foto/video dibaca lewat `URL.createObjectURL` dan diproses di memori browser.
+2. **Deteksi lokal.** Inferensi YuNet berjalan di Web Worker perangkat pengguna; tidak ada permintaan ke API eksternal.
+3. **Tanpa akun, database, analytics, atau CDN pihak ketiga.** Font memakai font sistem.
+4. **Export lokal.** Foto dan video hasil dibuat sebagai Blob di browser lalu diunduh langsung.
+5. **Object URL dibersihkan** (`URL.revokeObjectURL`) saat media/hasil diganti agar memori tidak bocor.

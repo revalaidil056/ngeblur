@@ -1,33 +1,31 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-env/
-
 # Node / Vite
 node_modules/
-frontend/dist/
 dist/
 *.local
 
-# Env & Rahasia
+# Env & secrets
 .env
 .env.*
 !.env.example
 
-# File sementara & sisa pengujian
-jobs/
-uploads/
-outputs/
+# Python legacy venv (ignored, not used by the app)
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+
+# Model weights
+*.pt
+*.onnx
+*sface*.onnx
+!public/models/face_detection_yunet*.onnx
+
+# Logs & OS / Editor
 *.log
-
-# Bobot model besar (hapus baris *.onnx jika ingin tetap menyimpan YuNet di repo)
-backend/models/insightface/
-backend/models/*.pt
-backend/models/*.onnx
-
-# OS & Editor
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Runtime ORT hasil salin otomatis (scripts/copy-ort.mjs)
+public/ort/
