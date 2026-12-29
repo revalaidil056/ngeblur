@@ -17,6 +17,7 @@ import {
   strokeBoxOutline,
 } from "../lib/blurEngine";
 import { clampBoxToMedia, sanitizeDownloadName } from "../lib/fileGuard";
+import { triggerDownload, canShareFiles, shareFile } from "../lib/download";
 
 const STYLE_OPTIONS = [
   { value: "gaussian", label: "Gaussian" },
@@ -216,6 +217,7 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
   const [renderResultUrl, setRenderResultUrlState] = useState(null);
   const [resultFilename, setResultFilename] = useState(null);
   const [resultFallback, setResultFallback] = useState(false);
+  const [resultBlob, setResultBlob] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
 
   // Mode Blur Manual
@@ -241,7 +243,15 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
   // Ganti hasil render sambil membebaskan Object URL lama dengan aman.
   const setResultUrl = useCallback((url) => {
     const prev = resultUrlRef.current;
-    if (prev && prev !== url) revokeObjectUrl(prev);
+    if (prev && prev !== url) {
+      window.setTimeout(() => {
+        try {
+          URL.revokeObjectURL(prev);
+        } catch {
+          /* noop */
+        }
+      }, 30000);
+    }
     resultUrlRef.current = url || null;
     setRenderResultUrlState(url || null);
   }, []);
@@ -250,7 +260,16 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      revokeObjectUrl(resultUrlRef.current);
+      const prev = resultUrlRef.current;
+      if (prev) {
+        window.setTimeout(() => {
+          try {
+            URL.revokeObjectURL(prev);
+          } catch {
+            /* noop */
+          }
+        }, 30000);
+      }
       resultUrlRef.current = null;
     };
   }, []);
@@ -270,6 +289,7 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
     setDuration(analysis.duration || 0);
     setResultFilename(null);
     setResultFallback(false);
+    setResultBlob(null);
     setErrorMsg("");
     setResultUrl(null);
     timeRef.current = 0;
@@ -805,6 +825,7 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
     setErrorMsg("");
     setResultFilename(null);
     setResultFallback(false);
+    setResultBlob(null);
     setResultUrl(null);
     setIsSubmitting(true);
     setExportProgress(0);
@@ -824,6 +845,7 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
         }
         setExportProgress(100);
         setResultFallback(false);
+        setResultBlob(result.blob || null);
         setResultFilename(
           sanitizeDownloadName(result.filename || analysis.source_name || "ngeblur-hasil", result.format)
         );
@@ -846,6 +868,7 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
           return;
         }
         setResultFallback(Boolean(result.fallback));
+        setResultBlob(result.blob || null);
         setResultFilename(
           sanitizeDownloadName(
             result.filename || analysis.source_name || "ngeblur-hasil",
@@ -866,6 +889,39 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
         setExportProgress(0);
       }
     }
+  };
+
+  const handleSaveResult = () => {
+    setErrorMsg("");
+    const blob = resultBlob;
+    const fallbackName =
+      resultFilename ||
+      (isImage
+        ? "foto_blurred.jpg"
+        : resultFallback
+        ? "video_blurred.webm"
+        : "video_blurred.mp4");
+    const name = sanitizeDownloadName(fallbackName);
+    if (!blob) {
+      if (renderResultUrl) {
+        try {
+          window.open(renderResultUrl, "_blank", "noopener,noreferrer");
+        } catch {
+          /* noop */
+        }
+      }
+      return;
+    }
+    if (canShareFiles(blob, name)) {
+      shareFile(blob, name)
+        .then((status) => {
+          if (status === "shared" || status === "cancelled") return;
+          triggerDownload(blob, name);
+        })
+        .catch(() => triggerDownload(blob, name));
+      return;
+    }
+    triggerDownload(blob, name);
   };
 
   // Hitungan untuk tab filter
@@ -1288,26 +1344,24 @@ export default function FaceBlurEditor({ analysis, onReset, initialStyle = "gaus
 
           {renderResultUrl && (
             <div className="space-y-1.5">
-              <a
-                href={renderResultUrl}
-                download={
-                  resultFilename
-                    ? sanitizeDownloadName(resultFilename)
-                    : sanitizeDownloadName(
-                        isImage
-                          ? "foto_blurred.jpg"
-                          : resultFallback
-                            ? "video_blurred.webm"
-                            : "video_blurred.mp4",
-                        isImage ? "jpg" : resultFallback ? "webm" : "mp4"
-                      )
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full h-11 rounded-lg border border-[#CFD5DD] bg-white text-[#14161A] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#ECEEF1] transition-colors"
+              <button
+                type="button"
+                onClick={handleSaveResult}
+                className="w-full h-11 rounded-lg bg-[#4688F1] hover:bg-[#3373DC] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <Download size={16} strokeWidth={2} aria-hidden="true" />
-                Unduh {isImage ? "Foto" : "Video"} Hasil
+                {canShareFiles(resultBlob, resultFilename || "")
+                  ? "Bagikan / Simpan"
+                  : "Unduh"}{" "}
+                {isImage ? "Foto" : "Video"} Hasil
+              </button>
+              <a
+                href={renderResultUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full h-10 rounded-lg border border-[#CFD5DD] bg-white text-[#4B525D] text-xs font-semibold inline-flex items-center justify-center gap-2 hover:text-[#14161A] hover:bg-[#ECEEF1] transition-colors"
+              >
+                Buka hasil
               </a>
               {resultFallback && (
                 <p className="text-[11px] text-[#4B525D] text-center leading-relaxed">
